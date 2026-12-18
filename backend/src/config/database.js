@@ -21,11 +21,14 @@ const getDialectOptions = () => {
   return useSsl ? { ssl: { rejectUnauthorized: false } } : {};
 };
 
+// Serverless (AWS Lambda) connections: keep a tiny pool that is fully released
+// while the container is idle, so Supabase/PostgreSQL does not run out of
+// connections when many Lambda instances scale in parallel.
 const connectionOptions = {
   dialect: 'postgres',
   dialectOptions: getDialectOptions(),
   logging: false,
-  pool: { max: 10, min: 0, acquire: 30000, idle: 10000 },
+  pool: { max: 2, min: 0, idle: 0, acquire: 3000 },
   define: { timestamps: true, underscored: true, underscoredAll: true },
 };
 
@@ -62,14 +65,17 @@ const warnAboutDatabaseUrl = () => {
   }
 };
 
-const testConnection = async () => {
+const testConnection = async ({ exitOnFailure = env.nodeEnv !== 'production' } = {}) => {
   warnAboutDatabaseUrl();
   try {
     await sequelize.authenticate();
     console.log('[DB] PostgreSQL connected successfully');
   } catch (error) {
     console.error('[DB] Connection failed:', error.message);
-    process.exit(1);
+    // Never kill a Lambda container on a transient connection error; let the
+    // caller decide and retry on the next request instead.
+    if (exitOnFailure) process.exit(1);
+    throw error;
   }
 };
 

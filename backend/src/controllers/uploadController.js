@@ -11,7 +11,7 @@ const uploadFile = asyncHandler(async (req, res) => {
     mimeType: req.file.mimetype,
     size: req.file.size,
     path: null,
-    url: req.file.path,
+    url: req.file.path || req.file.secure_url || null,
     type: fileType,
   });
   return ApiResponse.created(res, record, 'File uploaded');

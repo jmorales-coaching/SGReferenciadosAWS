@@ -1,17 +1,46 @@
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
 const multer = require('multer');
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const cloudinary = require('../config/cloudinary');
 const env = require('../config/environment');
 const ApiResponse = require('../utils/apiResponse');
 
-const storage = new CloudinaryStorage({
-  cloudinary,
-  params: {
-    folder: 'sg-referidos',
-    resource_type: 'auto',
-    public_id: (req, file) => `${Date.now()}-${file.originalname.replace(/\.[^.]+$/, '')}`,
-  },
-});
+const hasCloudinaryConfig = Boolean(
+  env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret
+);
+
+// Prefer Cloudinary: it is the only storage that survives between Lambda
+// invocations. When it is not configured, fall back to memory storage in
+// production (no filesystem writes, so no EROFS on the read-only Lambda
+// filesystem) and to os.tmpdir() locally (Lambda's writable /tmp).
+const createStorage = () => {
+  if (hasCloudinaryConfig) {
+    return new CloudinaryStorage({
+      cloudinary,
+      params: {
+        folder: 'sg-referidos',
+        resource_type: 'auto',
+        public_id: (req, file) => `${Date.now()}-${file.originalname.replace(/\.[^.]+$/, '')}`,
+      },
+    });
+  }
+
+  if (env.nodeEnv === 'production') {
+    return multer.memoryStorage();
+  }
+
+  const tmpDir = path.join(os.tmpdir(), 'sg-referidos-uploads');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  return multer.diskStorage({
+    destination: (req, file, cb) => cb(null, tmpDir),
+    filename: (req, file, cb) =>
+      cb(null, `${Date.now()}-${file.originalname.replace(/[^\w.-]+/g, '_')}`),
+  });
+};
+
+const storage = createStorage();
 
 const fileFilter = (req, file, cb) => {
   const allowedImages = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];

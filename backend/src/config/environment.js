@@ -1,8 +1,22 @@
 require('dotenv').config();
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+
+const parseOrigins = () =>
+  [process.env.CORS_ORIGIN, process.env.FRONTEND_URL]
+    .filter(Boolean)
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+const corsOrigins = parseOrigins();
+const allowAllOrigins =
+  corsOrigins.includes('*') ||
+  (corsOrigins.length === 0 && nodeEnv === 'production');
+
 module.exports = {
   port: parseInt(process.env.PORT, 10) || 4000,
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   db: {
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT, 10) || 5432,
@@ -11,9 +25,10 @@ module.exports = {
     password: process.env.DB_PASSWORD || 'postgres',
   },
   app: {
-    url: process.env.APP_URL || 'http://localhost:5173',
+    url: process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:5173',
     apiUrl: process.env.API_URL || 'http://localhost:4000/api',
-    corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map(s => s.trim()),
+    corsOrigins,
+    allowAllOrigins,
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'fallback-secret',

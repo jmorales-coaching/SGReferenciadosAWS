@@ -34,6 +34,10 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
   origin: (origin, cb) => {
     if (!origin) return cb(null, true);
+    // FRONTEND_URL / CORS_ORIGIN can be "*" (or unset in production) to accept
+    // requests from any origin, which keeps Lambda deployments usable behind
+    // API Gateway without a fixed frontend domain.
+    if (env.app.allowAllOrigins) return cb(null, true);
     if (env.app.corsOrigins.includes(origin)) return cb(null, true);
     // Allow any Render onrender.com subdomain automatically
     if (origin.endsWith('.onrender.com')) return cb(null, true);
